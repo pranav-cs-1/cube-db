@@ -11,6 +11,8 @@ For more details of the design, please check the [design document](DESIGN.md).
 
 ## Demo
 
+GitHub's video player starts muted, so press the speaker icon in the bottom right corner of the video to turn on the sound.
+
 https://github.com/user-attachments/assets/99528bb7-d96e-4413-bb16-fe9cbd7ff453
 
 ## Quick start
