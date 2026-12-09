@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cube-db playground</title>
+<style>
+  :root { color-scheme: light dark;
+    --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2de; --hover: #efeee9;
+    --accent: #2f5bd3; --accent-ink: #ffffff; --measure: #a3470f; --dim: #1f6f43; --time: #6a3fb5; --seg: #6b6b66;
+    --err-bg: #fdecea; --err-ink: #8a1c12; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --panel: #1f1f1d; --ink: #ecebe7; --muted: #9a9993; --line: #33322f; --hover: #2a2a27;
+      --accent: #7b9cff; --accent-ink: #111; --measure: #f0a36b; --dim: #6fd19a; --time: #b99bff; --seg: #9a9993;
+      --err-bg: #3a1d1a; --err-ink: #ffb4ab; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--ink);
+    display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 15px; margin: 0; }
+  main { flex: 1; display: flex; min-height: 0; }
+
+  /* Panes and the handles that resize them */
+  aside { width: var(--side, 300px); min-width: 180px; max-width: 70vw; display: flex; flex-direction: column; background: var(--panel); }
+  section { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .pane { display: flex; flex-direction: column; min-height: 0; }
+  .editor { height: var(--editor, 300px); min-height: 120px; }
+  .results { flex: 1; min-height: 80px; }
+  .handle { flex: none; background: var(--line); position: relative; z-index: 1; }
+  .handle.v { width: 1px; cursor: col-resize; }
+  .handle.h { height: 1px; cursor: row-resize; }
+  .handle::after { content: ""; position: absolute; inset: -4px; }
+  .handle.v::after { inset: 0 -4px; } .handle.h::after { inset: -4px 0; }
+  .handle:hover, .handle.dragging { background: var(--accent); }
+  body.resizing { user-select: none; }
+  body.resizing.v { cursor: col-resize; } body.resizing.h { cursor: row-resize; }
+
+  .pane-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px 6px; }
+  .pane-head h2 { font-size: 12px; margin: 0; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .pane-head .grow { flex: 1; }
+  .sub { color: var(--muted); font-size: 12px; padding: 0 14px 8px; }
+
+  /* Data model */
+  aside input { margin: 0 14px 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 0 14px 10px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .legend b { font-weight: 600; }
+  #cubes { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 10px 8px; }
+  .cube { margin-bottom: 14px; }
+  .cube h3 { font-size: 13px; margin: 0 6px 2px; display: flex; justify-content: space-between; align-items: baseline; }
+  .cube h3 small { color: var(--muted); font-weight: normal; font-size: 11px; }
+  .group { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 8px 6px 2px; }
+  .member { display: flex; justify-content: space-between; gap: 6px; padding: 3px 6px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+  .member:hover { background: var(--hover); }
+  .member.on { background: var(--hover); font-weight: 600; }
+  .member > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .member .k { flex: none; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; font-family: var(--mono); white-space: nowrap; }
+  .measure { color: var(--measure); } .dimension { color: var(--dim); } .time { color: var(--time); } .segment { color: var(--seg); }
+
+  /* Query editor */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 8px; min-height: 30px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 12px; background: var(--panel); }
+  .chip select { font-size: 11px; padding: 0 2px; border: none; background: transparent; color: inherit; }
+  .chip button { border: none; background: none; padding: 0 5px; color: var(--muted); font-size: 14px; line-height: 1; }
+  .chip button:hover { color: var(--ink); }
+  textarea { flex: 1; min-height: 40px; margin: 0 14px; font: 13px/1.4 var(--mono); padding: 10px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--panel); color: var(--ink); resize: none; }
+  .bar { display: flex; gap: 8px; align-items: center; padding: 8px 14px 12px; flex-wrap: wrap; }
+  button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  button:hover { background: var(--hover); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.primary:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .5; cursor: default; }
+  kbd { font: 11px var(--mono); color: var(--muted); }
+
+  /* Results */
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: none; border-radius: 0; padding: 3px 10px; font-size: 12px; }
+  .seg button.on { background: var(--hover); font-weight: 600; }
+  .stats { color: var(--muted); font-size: 12px; font-family: var(--mono); }
+  .output { flex: 1; overflow: auto; padding: 4px 14px 14px; }
+  .error { background: var(--err-bg); color: var(--err-ink); padding: 10px 12px; border-radius: 6px; white-space: pre-wrap; font-family: var(--mono); font-size: 12px; }
+  table { border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 5px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--bg); font-weight: 600; font-size: 12px; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.null { color: var(--muted); font-style: italic; }
+  pre { font: 12px/1.4 var(--mono); margin: 0; white-space: pre-wrap; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .note { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+</style>
+</head>
+<body>
+<header><h1>cube-db playground</h1></header>
+<main>
+  <aside id="side">
+    <div class="pane-head"><h2>Data model</h2></div>
+    <div class="sub">The fields you can query. Click one to add it to the query, click again to remove it.</div>
+    <input id="search" placeholder="Search fields" autocomplete="off">
+    <div class="legend">
+      <span><b class="measure">Measure</b> a number to compute</span>
+      <span><b class="dimension">Dimension</b> a column to group by</span>
+      <span><b class="time">Time</b> group by day, month and so on</span>
+      <span><b class="segment">Segment</b> a saved filter</span>
+    </div>
+    <div id="cubes" class="hint">Loading model…</div>
+  </aside>
+  <div class="handle v" id="side-handle" title="Drag to resize"></div>
+  <section>
+    <div class="pane editor" id="editor">
+      <div class="pane-head"><h2>Query</h2><span class="grow"></span>
+        <span class="hint" style="font-size:12px">In Cube's JSON format, edit it directly or use the fields on the left</span></div>
+      <div class="chips" id="chips"></div>
+      <textarea id="query" spellcheck="false" aria-label="Query JSON" placeholder='Click fields on the left, or type a query here. For example
+
+{
+  "measures": ["orders.count"],
+  "dimensions": ["orders.status"]
+}'></textarea>
+      <div class="bar">
+        <button class="primary" id="run" title="Run the query (Ctrl or ⌘ + Enter)">Run query</button>
+        <kbd>⌘ Enter</kbd>
+        <button id="explain" title="Show how cube-db will execute this query, without running it">Show plan</button>
+        <button id="format" title="Re-indent the JSON so it is easy to read">Tidy JSON</button>
+        <button id="reset" title="Start again with an empty query">Clear</button>
+      </div>
+    </div>
+    <div class="handle h" id="editor-handle" title="Drag to resize"></div>
+    <div class="pane results">
+      <div class="pane-head"><h2 id="out-title">Results</h2><span class="stats" id="stats"></span><span class="grow"></span>
+        <div class="seg" id="view" title="How to show the results">
+          <button data-v="table" class="on">Table</button><button data-v="json">Raw JSON</button>
+        </div>
+      </div>
+      <div class="output" id="output"><p class="hint">Add a measure from the left and press Run query.</p></div>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const api = "/cubejs-api/v1";
+const GRANULARITIES = ["second", "minute", "hour", "day", "week", "month", "quarter", "year"];
+let meta = { cubes: [] };
+let lastResponse = null;
+let view = localStorage.getItem("cube-db.view") || "table";
+let inflight = null;
+const AGG_LABELS = { countDistinct: "distinct", countDistinctApprox: "approx distinct" };
+
+// Resizable panes. Sizes are kept between visits.
+function resizer(handle, prop, axis, min, maxOf) {
+  const saved = localStorage.getItem("cube-db." + prop);
+  if (saved) document.documentElement.style.setProperty("--" + prop, saved);
+  handle.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    const target = handle.previousElementSibling;
+    const start = axis === "v" ? e.clientX : e.clientY;
+    const size = axis === "v" ? target.offsetWidth : target.offsetHeight;
+    document.body.classList.add("resizing", axis);
+    handle.classList.add("dragging");
+    const move = (ev) => {
+      const d = (axis === "v" ? ev.clientX : ev.clientY) - start;
+      const px = Math.max(min, Math.min(maxOf(), size + d)) + "px";
+      document.documentElement.style.setProperty("--" + prop, px);
+    };
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      document.body.classList.remove("resizing", axis);
+      handle.classList.remove("dragging");
+      localStorage.setItem("cube-db." + prop, getComputedStyle(document.documentElement).getPropertyValue("--" + prop).trim());
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up, { once: true });
+  });
+}
+resizer($("side-handle"), "side", "v", 180, () => window.innerWidth * 0.7);
+resizer($("editor-handle"), "editor", "h", 120, () => $("editor").parentElement.offsetHeight - 80);
+
+function readQuery() {
+  try { return JSON.parse($("query").value || "{}"); }
+  catch (e) { throw new Error("The query is not valid JSON. " + e.message); }
+}
+function writeQuery(q) {
+  if (!Object.keys(q).some(k => k !== "measures" || q[k].length)) { $("query").value = ""; refresh(); return; }
+  for (const k of ["measures", "dimensions", "timeDimensions", "segments"]) if (Array.isArray(q[k]) && !q[k].length && k !== "measures") delete q[k];
+  $("query").value = JSON.stringify(q, null, 2);
+  refresh();
+}
+function tryQuery() { try { return readQuery(); } catch { return null; } }
+
+// The members the query uses, keyed by name, so the sidebar and chips can show them.
+function used(q) {
+  const out = new Map();
+  if (!q) return out;
+  (q.measures || []).forEach(n => out.set(n, "measure"));
+  (q.dimensions || []).forEach(n => out.set(n, "dimension"));
+  (q.segments || []).forEach(n => out.set(n, "segment"));
+  (q.timeDimensions || []).forEach(t => t.dimension && out.set(t.dimension, "time"));
+  return out;
+}
+
+function toggleMember(kind, name) {
+  let q;
+  try { q = readQuery(); } catch (e) { return showError(e.message); }
+  const key = { measure: "measures", segment: "segments", dimension: "dimensions" }[kind];
+  if (kind === "time") {
+    q.timeDimensions = q.timeDimensions || [];
+    const i = q.timeDimensions.findIndex(t => t.dimension === name);
+    if (i >= 0) q.timeDimensions.splice(i, 1);
+    else q.timeDimensions.push({ dimension: name, granularity: "month" });
+  } else {
+    q[key] = q[key] || [];
+    const i = q[key].indexOf(name);
+    if (i >= 0) q[key].splice(i, 1); else q[key].push(name);
+  }
+  writeQuery(q);
+}
+
+function setGranularity(name, g) {
+  const q = tryQuery(); if (!q) return;
+  const t = (q.timeDimensions || []).find(t => t.dimension === name);
+  if (!t) return;
+  if (g) t.granularity = g; else delete t.granularity;
+  writeQuery(q);
+}
+
+function renderChips() {
+  const root = $("chips");
+  root.innerHTML = "";
+  const q = tryQuery();
+  if (!q) { root.innerHTML = '<span class="hint" style="font-size:12px">Fix the JSON below to see the fields in use.</span>'; return; }
+  const u = used(q);
+  if (!u.size) { root.innerHTML = '<span class="hint" style="font-size:12px">No fields yet. Click fields on the left to add them.</span>'; return; }
+  for (const [name, kind] of u) {
+    const chip = document.createElement("span");
+    chip.className = "chip " + kind;
+    chip.title = { measure: "Measure", dimension: "Dimension", time: "Time dimension", segment: "Segment" }[kind];
+    chip.append(name);
+    if (kind === "time") {
+      const t = q.timeDimensions.find(t => t.dimension === name);
+      const sel = document.createElement("select");
+      sel.title = "Time bucket";
+      sel.innerHTML = '<option value="">no grouping</option>' + GRANULARITIES.map(g => `<option>${g}</option>`).join("");
+      sel.value = t.granularity || "";
+      sel.onchange = () => setGranularity(name, sel.value);
+      chip.append(sel);
+    }
+    const x = document.createElement("button");
+    x.textContent = "×"; x.title = "Remove from the query";
+    x.onclick = () => toggleMember(kind, name);
+    chip.append(x);
+    root.append(chip);
+  }
+}
+
+function renderMeta() {
+  const filter = $("search").value.toLowerCase();
+  const u = used(tryQuery());
+  const root = $("cubes");
+  root.innerHTML = "";
+  root.classList.remove("hint");
+  for (const cube of meta.cubes) {
+    const groups = [
+      ["Measures", cube.measures.map(m => ["measure", m])],
+      ["Dimensions", cube.dimensions.filter(d => d.type !== "time").map(d => ["dimension", d])],
+      ["Time", cube.dimensions.filter(d => d.type === "time").map(d => ["time", d])],
+      ["Segments", cube.segments.map(s => ["segment", s])],
+    ].map(([label, ms]) => [label, ms.filter(([, m]) => !filter || m.name.toLowerCase().includes(filter) || (m.title || "").toLowerCase().includes(filter))])
+     .filter(([, ms]) => ms.length);
+    if (!groups.length) continue;
+    const div = document.createElement("div");
+    div.className = "cube";
+    const h = document.createElement("h3");
+    h.textContent = cube.title;
+    const small = document.createElement("small");
+    small.textContent = (cube.rowCount ?? 0).toLocaleString() + " rows";
+    h.appendChild(small);
+    div.appendChild(h);
+    for (const [label, members] of groups) {
+      const g = document.createElement("div");
+      g.className = "group"; g.textContent = label;
+      div.appendChild(g);
+      for (const [kind, m] of members) {
+        const row = document.createElement("div");
+        row.className = "member" + (u.has(m.name) ? " on" : "");
+        row.title = m.name + (m.description ? "\n" + m.description : "");
+        const name = document.createElement("span");
+        name.textContent = m.name.split(".").slice(1).join(".");
+        const tag = document.createElement("span");
+        tag.className = "k " + kind;
+        tag.textContent = kind === "measure" ? (AGG_LABELS[m.aggType] || m.aggType) : kind === "dimension" ? m.type : "";
+        row.append(name, tag);
+        row.onclick = () => toggleMember(kind, m.name);
+        div.appendChild(row);
+      }
+    }
+    root.appendChild(div);
+  }
+  if (!root.children.length) root.innerHTML = '<p class="hint">No matching fields.</p>';
+}
+
+function refresh() { renderChips(); renderMeta(); }
+
+function showError(msg) {
+  const out = $("output");
+  out.innerHTML = "";
+  const div = document.createElement("div");
+  div.className = "error";
+  div.textContent = msg;
+  out.appendChild(div);
+}
+
+function renderTable(resp) {
+  const out = $("output");
+  out.innerHTML = "";
+  const results = resp.results || [resp];
+  for (const r of results) {
+    if (!r.data.length) { out.insertAdjacentHTML("beforeend", '<p class="hint">The query returned no rows.</p>'); continue; }
+    const cols = Object.keys(r.data[0]);
+    const table = document.createElement("table");
+    const thead = table.createTHead().insertRow();
+    cols.forEach(c => { const th = document.createElement("th"); th.textContent = c; thead.appendChild(th); });
+    const body = table.createTBody();
+    for (const row of r.data) {
+      const tr = body.insertRow();
+      for (const c of cols) {
+        const td = tr.insertCell();
+        const v = row[c];
+        if (v === null) { td.textContent = "null"; td.className = "null"; }
+        else if (typeof v === "number") { td.textContent = Number.isInteger(v) ? v.toLocaleString() : v.toLocaleString(undefined, { maximumFractionDigits: 4 }); td.className = "num"; }
+        else td.textContent = String(v);
+      }
+    }
+    out.appendChild(table);
+  }
+}
+
+function showPre(value, note) {
+  const out = $("output");
+  out.innerHTML = "";
+  if (note) { const p = document.createElement("p"); p.className = "note"; p.textContent = note; out.appendChild(p); }
+  const pre = document.createElement("pre");
+  pre.textContent = JSON.stringify(value, null, 2);
+  out.appendChild(pre);
+}
+
+function render() {
+  if (!lastResponse) return;
+  $("out-title").textContent = "Results";
+  if (view === "json") showPre(lastResponse); else renderTable(lastResponse);
+}
+
+function setView(v) {
+  view = v;
+  localStorage.setItem("cube-db.view", v);
+  document.querySelectorAll("#view button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  render();
+}
+document.querySelectorAll("#view button").forEach(b => b.onclick = () => setView(b.dataset.v));
+setView(view);
+
+async function post(path, query, signal) {
+  const res = await fetch(api + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query }), signal });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || res.statusText);
+  return body;
+}
+
+function setRunning(on) {
+  const btn = $("run");
+  btn.textContent = on ? "Cancel" : "Run query";
+  btn.classList.toggle("primary", !on);
+  $("explain").disabled = on;
+}
+
+async function run() {
+  if (inflight) { inflight.abort(); return; }
+  let q;
+  try { q = readQuery(); } catch (e) { return showError(e.message); }
+  inflight = new AbortController();
+  setRunning(true);
+  const t0 = performance.now();
+  const tick = setInterval(() => { $("stats").textContent = `running ${((performance.now() - t0) / 1000).toFixed(1)} s`; }, 100);
+  try {
+    lastResponse = await post("/load", q, inflight.signal);
+    const rt = (performance.now() - t0).toFixed(1);
+    const results = lastResponse.results || [lastResponse];
+    const s = results[0].stats || {};
+    const rows = results.reduce((n, r) => n + r.data.length, 0);
+    const total = results[0].total !== undefined ? ` of ${results[0].total.toLocaleString()}` : "";
+    $("stats").textContent = `${rows.toLocaleString()}${total} rows in ${rt} ms${s.cached ? " (cached)" : ""}`;
+    $("stats").title = `engine ${(s.planMs + s.execMs).toFixed(2)} ms, strategy ${s.strategy}`;
+    render();
+  } catch (e) {
+    $("stats").textContent = "";
+    showError(e.name === "AbortError" ? "Query cancelled." : e.message);
+  } finally {
+    clearInterval(tick);
+    inflight = null;
+    setRunning(false);
+  }
+}
+
+async function explain() {
+  let q;
+  try { q = readQuery(); } catch (e) { return showError(e.message); }
+  try {
+    const plan = await post("/explain", q);
+    $("out-title").textContent = "Execution plan";
+    $("stats").textContent = "";
+    showPre(plan, "How cube-db would run this query. Nothing was executed. Press Run query to see results.");
+  } catch (e) { showError(e.message); }
+}
+
+$("run").onclick = run;
+$("explain").onclick = explain;
+$("search").oninput = renderMeta;
+$("query").oninput = refresh;
+$("format").onclick = () => { try { writeQuery(readQuery()); } catch (e) { showError(e.message); } };
+$("reset").onclick = () => writeQuery({});
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); run(); } });
+
+fetch(api + "/meta").then(r => r.json()).then(m => {
+  meta = m;
+  refresh();
+}).catch(e => {
+  $("cubes").textContent = "No model loaded.";
+  showError(location.protocol === "file:"
+    ? "This page was opened as a file. Start the server with `cube-db serve` and open http://127.0.0.1:4000/ instead."
+    : `Cannot reach the cube-db server at ${location.origin}. Start it with \`cube-db serve\` and reload this page. (${e.message})`);
+});
+</script>
+</body>
+</html>

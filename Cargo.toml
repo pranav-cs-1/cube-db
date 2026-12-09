@@ -1,0 +1,31 @@
+[package]
+name = "cube-db"
+version = "0.1.0"
+edition = "2021"
+description = "A high-performance local analytical database with a Cube.dev-style JSON query API"
+license = "MIT"
+default-run = "cube-db"
+
+[dependencies]
+ahash = "0.8"
+axum = "0.8"
+chrono = "0.4"
+chrono-tz = "0.10"
+clap = { version = "4", features = ["derive", "env"] }
+csv = "1"
+hashbrown = "0.17"
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml = "0.9"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+tower-http = { version = "0.6", features = ["cors"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+
+[profile.dev.package."*"]
+opt-level = 2
