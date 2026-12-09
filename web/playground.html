@@ -390,8 +390,14 @@ async function run() {
     const s = results[0].stats || {};
     const rows = results.reduce((n, r) => n + r.data.length, 0);
     const total = results[0].total !== undefined ? ` of ${results[0].total.toLocaleString()}` : "";
-    $("stats").textContent = `${rows.toLocaleString()}${total} rows in ${rt} ms${s.cached ? " (cached)" : ""}`;
-    $("stats").title = `engine ${(s.planMs + s.execMs).toFixed(2)} ms, strategy ${s.strategy}`;
+    const parts = [`${rows.toLocaleString()}${total} rows in ${rt} ms${s.cached ? " (cached)" : ""}`];
+    if (!s.cached && s.rowsTotal !== undefined) {
+      parts.push(`${s.rowsMatched.toLocaleString()} of ${s.rowsTotal.toLocaleString()} rows matched`);
+      parts.push(`${s.blocksSkipped} of ${s.blocksTotal} blocks skipped`);
+      if (s.strategy) parts.push(`${s.strategy} grouping`);
+    }
+    $("stats").textContent = parts.join(" · ");
+    $("stats").title = `engine time ${(s.planMs + s.execMs).toFixed(2)} ms (plan ${s.planMs.toFixed(2)}, execute ${s.execMs.toFixed(2)})`;
     render();
   } catch (e) {
     $("stats").textContent = "";

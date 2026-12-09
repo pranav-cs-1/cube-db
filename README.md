@@ -9,6 +9,10 @@ to the HTTP API.
 
 For more details of the design, please check the [design document](DESIGN.md).
 
+## Demo
+
+https://github.com/user-attachments/assets/99528bb7-d96e-4413-bb16-fe9cbd7ff453
+
 ## Quick start
 
 ```bash
@@ -35,6 +39,7 @@ export CUBE_DB_MODEL=sample/model.yml
 
 ## Contents
 
+- [Demo](#demo)
 - [Quick start](#quick-start)
 - [Commands](#commands)
 - [Data model](#data-model)
