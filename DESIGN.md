@@ -8,7 +8,7 @@ queries over local CSV files in single-digit milliseconds at 10M rows, with p50 
 
 For more details about the features, please check the [README](README.md).
 
-To see cube-db in action, please watch the [demo video](https://github.com/user-attachments/assets/99528bb7-d96e-4413-bb16-fe9cbd7ff453).
+To see cube-db in action, please watch the [demo video](README.md#demo).
 
 **Goals**
 
